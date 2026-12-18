@@ -564,3 +564,30 @@ mongoose.connect(MONGO_URI)
     app.listen(PORT, () => console.log(`ASHU SERVER running on ${PORT}`));
   })
   .catch(err => console.log('MongoDB Error:', err.message));
+// --- KEEP-ALIVE & AUTO RAM CLEANER ---
+const https = require('https');
+
+// 1. Ping route (UptimeRobot aur cron-job.org ke liye)
+app.get('/ping', (req, res) => {
+  res.status(200).send('OK - Server Awake');
+});
+
+// 2. Self-Ping (har 10 minute mein apne server ko wake-up request)
+const SELF_URL = 'https://ashu-live-group-panel.onrender.com/ping';
+setInterval(() => {
+  https.get(SELF_URL, (res) => {
+    console.log(`[KEEP-ALIVE] Ping: ${res.statusCode}`);
+  }).on('error', (err) => {
+    console.log('[KEEP-ALIVE] Error:', err.message);
+  });
+}, 10 * 60 * 1000);
+
+// 3. Auto RAM Cleaner (har 2 minute mein faltu memory clear)
+setInterval(() => {
+  const used = process.memoryUsage();
+  const rssMB = Math.round(used.rss / 1024 / 1024);
+  if (global.gc) {
+    global.gc();
+  }
+  console.log(`[RAM-CLEANER] RSS: ${rssMB}MB | GC Triggered`);
+}, 2 * 60 * 1000);
