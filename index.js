@@ -45,23 +45,28 @@ const SessionMeta = mongoose.model('AshuSessionMeta', sessionMetaSchema);
 const sessions = {};
 const activeTasks = {};
 
-// India Live Clock (HH:MM:SS)
+// India Live Clock (Day, Date, Month, Year + 12-Hour AM/PM Time)
 function getLiveClock() {
   const now = new Date();
-  const time = now.toLocaleTimeString('en-IN', {
-    timeZone: 'Asia/Kolkata',
+  const timeZone = 'Asia/Kolkata';
+
+  const date = now.toLocaleDateString('en-IN', {
+    timeZone,
+    weekday: 'short', // Fri, Sat, Sun...
+    day: '2-digit',   // 18, 19...
+    month: 'short',   // Dec, Jan...
+    year: 'numeric'   // 2026, 2027...
+  });
+
+  const time = now.toLocaleTimeString('en-US', {
+    timeZone,
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
-    hour12: true
+    hour12: true      // 1 se 12 + AM/PM
   });
-  const date = now.toLocaleDateString('en-IN', {
-    timeZone: 'Asia/Kolkata',
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric'
-  });
-  return { time, date };
+
+  return { time, date, full: `${date} | ${time}` };
 }
 
 function formatDuration(ms) {
@@ -205,7 +210,7 @@ app.get('/api/monitor', (req, res) => {
     activeSessions: activeSessionCount,
     messagesSent: stats.messagesSent,
     iconsUpdated: stats.iconsUpdated,
-    liveTime: getLiveClock().time,
+    liveTime: getLiveClock().full,
     tasks: taskList
   });
 });
@@ -259,7 +264,7 @@ app.get('/api/groups/:sessionId', async (req, res) => {
   }
 });
 
-// 1. Group Name + Live Clock
+// 1. Group Name + Live Date, Day, Year & 12-Hour Clock
 app.post('/api/group/name', (req, res) => {
   const { sessionId, groupId, groupName, baseName, useClock, loop, delaySec } = req.body;
   const s = sessions[sessionId];
@@ -281,12 +286,12 @@ app.post('/api/group/name', (req, res) => {
 
   task.wrapped = async () => {
     try {
-      const { time, date } = getLiveClock();
+      const { time, date, full } = getLiveClock();
       const line = task.lines[idx % task.lines.length];
       idx++;
       let finalName = line.replace(/{time}/gi, time).replace(/{date}/gi, date);
       if (task.lastText) finalName = `${finalName} ${task.lastText}`;
-      if (task.useClock && !/{time}/i.test(line)) finalName = `${finalName} | ${time}`;
+      if (task.useClock && !/{time}/i.test(line)) finalName = `${finalName} | ${full}`;
       await s.sock.groupUpdateSubject(task.targetId, finalName);
       task.sent++;
       stats.messagesSent++;
@@ -359,8 +364,10 @@ app.post('/api/group/desc', (req, res) => {
 
   task.wrapped = async () => {
     try {
-      const { time } = getLiveClock();
-      let text = task.lines[idx % task.lines.length].replace(/{time}/gi, time);
+      const { time, date } = getLiveClock();
+      let text = task.lines[idx % task.lines.length]
+        .replace(/{time}/gi, time)
+        .replace(/{date}/gi, date);
       if (task.lastText) text = `${text} ${task.lastText}`;
       idx++;
       await s.sock.groupUpdateDescription(task.targetId, text);
