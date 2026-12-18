@@ -26,7 +26,15 @@ const stats = {
   iconsUpdated: 0
 };
 
-// MongoDB Models (Permanent Multi-Session Auth)
+// Anti-Crash Handlers (Server ko chhote errors par band hone se bachane ke liye)
+process.on('uncaughtException', (err) => {
+  console.log('Uncaught Exception:', err.message);
+});
+process.on('unhandledRejection', (err) => {
+  console.log('Unhandled Rejection:', err?.message || err);
+});
+
+// MongoDB Models (Permanent Multi-Session Auth + Permanent Active Tasks)
 const authSchema = new mongoose.Schema({
   sessionId: String,
   key: String,
@@ -41,6 +49,23 @@ const sessionMetaSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 });
 const SessionMeta = mongoose.model('AshuSessionMeta', sessionMetaSchema);
+
+const activeTaskSchema = new mongoose.Schema({
+  taskId: { type: String, unique: true },
+  type: String, // 'GROUP NAME', 'GROUP ICON', 'GROUP DESC'
+  sessionId: String,
+  targetId: String,
+  targetName: String,
+  fileLabel: String,
+  lines: [String],
+  lastText: String,
+  useClock: Boolean,
+  imagesBase64: [String],
+  delaySec: Number,
+  sent: { type: Number, default: 0 },
+  startedAt: { type: Number, default: Date.now }
+});
+const ActiveTaskModel = mongoose.model('AshuActiveTask', activeTaskSchema);
 
 const sessions = {};
 const activeTasks = {};
@@ -121,6 +146,94 @@ async function useMongoAuthState(sessionId) {
   };
 }
 
+// Permanent Task ko RAM + MongoDB se chalane wala function
+function launchTaskLoop(taskDoc) {
+  const id = taskDoc.taskId;
+  if (activeTasks[id]?.timer) clearInterval(activeTasks[id].timer);
+
+  let idx = 0;
+  const task = {
+    id,
+    type: taskDoc.type,
+    sessionId: taskDoc.sessionId,
+    targetId: taskDoc.targetId,
+    targetName: taskDoc.targetName || taskDoc.targetId,
+    fileLabel: taskDoc.fileLabel || 'Loop',
+    lines: taskDoc.lines || [],
+    lastText: taskDoc.lastText || '',
+    useClock: !!taskDoc.useClock,
+    imagesBase64: taskDoc.imagesBase64 || [],
+    delaySec: Math.max(Number(taskDoc.delaySec) || 10, 1),
+    sent: taskDoc.sent || 0,
+    startedAt: taskDoc.startedAt || Date.now(),
+    timer: null
+  };
+
+  task.wrapped = async () => {
+    const s = sessions[task.sessionId];
+    if (!s || s.status !== 'connected') return;
+
+    try {
+      if (task.type === 'GROUP NAME') {
+        if (!task.lines.length) return;
+        const { time, date, full } = getLiveClock();
+        const line = task.lines[idx % task.lines.length];
+        idx++;
+        let finalName = line.replace(/{time}/gi, time).replace(/{date}/gi, date);
+        if (task.lastText) finalName = `${finalName} ${task.lastText}`;
+        if (task.useClock && !/{time}/i.test(line)) finalName = `${finalName} | ${full}`;
+        await s.sock.groupUpdateSubject(task.targetId, finalName);
+        task.sent++;
+        stats.messagesSent++;
+      } else if (task.type === 'GROUP ICON') {
+        if (!task.imagesBase64.length) return;
+        const b64 = task.imagesBase64[idx % task.imagesBase64.length];
+        idx++;
+        const buffer = Buffer.from(b64, 'base64');
+        await s.sock.updateProfilePicture(task.targetId, buffer);
+        task.sent++;
+        stats.iconsUpdated++;
+      } else if (task.type === 'GROUP DESC') {
+        if (!task.lines.length) return;
+        const { time, date } = getLiveClock();
+        let text = task.lines[idx % task.lines.length]
+          .replace(/{time}/gi, time)
+          .replace(/{date}/gi, date);
+        if (task.lastText) text = `${text} ${task.lastText}`;
+        idx++;
+        await s.sock.groupUpdateDescription(task.targetId, text);
+        task.sent++;
+        stats.messagesSent++;
+      }
+
+      if (task.sent % 5 === 0) {
+        await ActiveTaskModel.updateOne({ taskId: id }, { sent: task.sent });
+      }
+    } catch (e) {
+      console.log(`Task ${id} error:`, e.message);
+    }
+  };
+
+  task.wrapped();
+  task.timer = setInterval(task.wrapped, task.delaySec * 1000);
+  activeTasks[id] = task;
+}
+
+// Server restart hone par saare saved tasks auto-resume karein
+async function resumeTasksForSession(sessionId) {
+  try {
+    const savedTasks = await ActiveTaskModel.find({ sessionId });
+    for (const t of savedTasks) {
+      if (!activeTasks[t.taskId]) {
+        console.log(`Auto-resuming task ${t.taskId} (${t.type}) for ${sessionId}`);
+        launchTaskLoop(t);
+      }
+    }
+  } catch (e) {
+    console.log('Resume Tasks Error:', e.message);
+  }
+}
+
 async function startSession(sessionId, phoneNumber = null) {
   const { state, saveCreds } = await useMongoAuthState(sessionId);
   const { version } = await fetchLatestBaileysVersion();
@@ -159,12 +272,15 @@ async function startSession(sessionId, phoneNumber = null) {
         await SessionMeta.findOneAndUpdate({ sessionId }, { phone: cleanId });
       }
       console.log(`Session ${sessionId} Connected!`);
+      // Jaise hi session connect ho, ruke hue non-stop tasks apne aap chalu ho jayenge
+      await resumeTasksForSession(sessionId);
     } else if (connection === 'close') {
       sessions[sessionId].status = 'disconnected';
       const code = lastDisconnect?.error?.output?.statusCode;
       if (code === DisconnectReason.loggedOut) {
         await AuthModel.deleteMany({ sessionId });
         await SessionMeta.deleteOne({ sessionId });
+        await ActiveTaskModel.deleteMany({ sessionId });
         delete sessions[sessionId];
       } else {
         setTimeout(() => startSession(sessionId), 3000);
@@ -242,6 +358,7 @@ app.delete('/api/sessions/:id', async (req, res) => {
   }
   await AuthModel.deleteMany({ sessionId: id });
   await SessionMeta.deleteOne({ sessionId: id });
+  await ActiveTaskModel.deleteMany({ sessionId: id });
   delete sessions[id];
   res.json({ ok: true });
 });
@@ -264,8 +381,8 @@ app.get('/api/groups/:sessionId', async (req, res) => {
   }
 });
 
-// 1. Group Name + Live Date, Day, Year & 12-Hour Clock
-app.post('/api/group/name', (req, res) => {
+// 1. Group Name + Live Date, Day, Year & 12-Hour Clock (Permanent)
+app.post('/api/group/name', async (req, res) => {
   const { sessionId, groupId, groupName, baseName, useClock, loop, delaySec } = req.body;
   const s = sessions[sessionId];
   if (!s || s.status !== 'connected') return res.status(400).json({ error: 'Session online nahi hai' });
@@ -273,77 +390,74 @@ app.post('/api/group/name', (req, res) => {
   const lines = (baseName || '').split('\n').map(l => l.trim()).filter(Boolean);
   if (lines.length === 0) return res.status(400).json({ error: 'Group name likhein' });
 
-  const id = `NAME_${Date.now()}`;
-  let idx = 0;
-  const task = {
-    id, type: 'GROUP NAME', sessionId,
-    targetId: groupId, targetName: groupName || groupId,
+  const taskId = `NAME_${Date.now()}`;
+  const taskDoc = {
+    taskId,
+    type: 'GROUP NAME',
+    sessionId,
+    targetId: groupId,
+    targetName: groupName || groupId,
     fileLabel: 'Group Name Loop',
-    lines, lastText: '', useClock: !!useClock,
+    lines,
+    lastText: '',
+    useClock: !!useClock,
+    imagesBase64: [],
     delaySec: Math.max(Number(delaySec) || 10, 1),
-    sent: 0, startedAt: Date.now(), timer: null
+    sent: 0,
+    startedAt: Date.now()
   };
 
-  task.wrapped = async () => {
-    try {
-      const { time, date, full } = getLiveClock();
-      const line = task.lines[idx % task.lines.length];
-      idx++;
-      let finalName = line.replace(/{time}/gi, time).replace(/{date}/gi, date);
-      if (task.lastText) finalName = `${finalName} ${task.lastText}`;
-      if (task.useClock && !/{time}/i.test(line)) finalName = `${finalName} | ${full}`;
-      await s.sock.groupUpdateSubject(task.targetId, finalName);
-      task.sent++;
-      stats.messagesSent++;
-    } catch (e) {}
-  };
-
-  task.wrapped();
   if (loop) {
-    task.timer = setInterval(task.wrapped, task.delaySec * 1000);
-    activeTasks[id] = task;
+    await ActiveTaskModel.create(taskDoc);
+    launchTaskLoop(taskDoc);
+  } else {
+    const { time, date, full } = getLiveClock();
+    let finalName = lines[0].replace(/{time}/gi, time).replace(/{date}/gi, date);
+    if (useClock && !/{time}/i.test(lines[0])) finalName = `${finalName} | ${full}`;
+    await s.sock.groupUpdateSubject(groupId, finalName);
+    stats.messagesSent++;
   }
-  res.json({ ok: true, message: loop ? 'Non-Stop Name Loop Start!' : 'Name Updated!' });
+  res.json({ ok: true, message: loop ? 'Non-Stop Name Loop Start (Saved in DB)!' : 'Name Updated!' });
 });
 
-// 2. Group DP Loop
-app.post('/api/group/dp', upload.array('images', 20), (req, res) => {
+// 2. Group DP Loop (Permanent)
+app.post('/api/group/dp', upload.array('images', 20), async (req, res) => {
   const { sessionId, groupId, groupName, loop, delaySec } = req.body;
   const files = req.files || [];
   const s = sessions[sessionId];
   if (!s || s.status !== 'connected') return res.status(400).json({ error: 'Session online nahi hai' });
   if (files.length === 0) return res.status(400).json({ error: 'Photo select karein' });
 
-  const id = `ICON_${Date.now()}`;
-  let idx = 0;
-  const task = {
-    id, type: 'GROUP ICON', sessionId,
-    targetId: groupId, targetName: groupName || groupId,
+  const imagesBase64 = files.map(f => f.buffer.toString('base64'));
+  const taskId = `ICON_${Date.now()}`;
+  const taskDoc = {
+    taskId,
+    type: 'GROUP ICON',
+    sessionId,
+    targetId: groupId,
+    targetName: groupName || groupId,
     fileLabel: `${files.length} Photos Loop`,
+    lines: [],
+    lastText: '',
+    useClock: false,
+    imagesBase64,
     delaySec: Math.max(Number(delaySec) || 15, 5),
-    sent: 0, startedAt: Date.now(), timer: null
+    sent: 0,
+    startedAt: Date.now()
   };
 
-  task.wrapped = async () => {
-    try {
-      const buffer = files[idx % files.length].buffer;
-      idx++;
-      await s.sock.updateProfilePicture(task.targetId, buffer);
-      task.sent++;
-      stats.iconsUpdated++;
-    } catch (e) {}
-  };
-
-  task.wrapped();
   if (loop === 'true') {
-    task.timer = setInterval(task.wrapped, task.delaySec * 1000);
-    activeTasks[id] = task;
+    await ActiveTaskModel.create(taskDoc);
+    launchTaskLoop(taskDoc);
+  } else {
+    await s.sock.updateProfilePicture(groupId, files[0].buffer);
+    stats.iconsUpdated++;
   }
-  res.json({ ok: true, message: loop === 'true' ? 'Non-Stop DP Loop Start!' : 'DP Updated!' });
+  res.json({ ok: true, message: loop === 'true' ? 'Non-Stop DP Loop Start (Saved in DB)!' : 'DP Updated!' });
 });
 
-// 3. Group Description Loop
-app.post('/api/group/desc', (req, res) => {
+// 3. Group Description Loop (Permanent)
+app.post('/api/group/desc', async (req, res) => {
   const { sessionId, groupId, groupName, descText, loop, delaySec } = req.body;
   const s = sessions[sessionId];
   if (!s || s.status !== 'connected') return res.status(400).json({ error: 'Session online nahi hai' });
@@ -351,41 +465,37 @@ app.post('/api/group/desc', (req, res) => {
   const lines = (descText || '').split('\n').map(l => l.trim()).filter(Boolean);
   if (lines.length === 0) return res.status(400).json({ error: 'Description likhein' });
 
-  const id = `DESC_${Date.now()}`;
-  let idx = 0;
-  const task = {
-    id, type: 'GROUP DESC', sessionId,
-    targetId: groupId, targetName: groupName || groupId,
+  const taskId = `DESC_${Date.now()}`;
+  const taskDoc = {
+    taskId,
+    type: 'GROUP DESC',
+    sessionId,
+    targetId: groupId,
+    targetName: groupName || groupId,
     fileLabel: 'Description Loop',
-    lines, lastText: '', useClock: false,
+    lines,
+    lastText: '',
+    useClock: false,
+    imagesBase64: [],
     delaySec: Math.max(Number(delaySec) || 10, 3),
-    sent: 0, startedAt: Date.now(), timer: null
+    sent: 0,
+    startedAt: Date.now()
   };
 
-  task.wrapped = async () => {
-    try {
-      const { time, date } = getLiveClock();
-      let text = task.lines[idx % task.lines.length]
-        .replace(/{time}/gi, time)
-        .replace(/{date}/gi, date);
-      if (task.lastText) text = `${text} ${task.lastText}`;
-      idx++;
-      await s.sock.groupUpdateDescription(task.targetId, text);
-      task.sent++;
-      stats.messagesSent++;
-    } catch (e) {}
-  };
-
-  task.wrapped();
   if (loop) {
-    task.timer = setInterval(task.wrapped, task.delaySec * 1000);
-    activeTasks[id] = task;
+    await ActiveTaskModel.create(taskDoc);
+    launchTaskLoop(taskDoc);
+  } else {
+    const { time, date } = getLiveClock();
+    const text = lines[0].replace(/{time}/gi, time).replace(/{date}/gi, date);
+    await s.sock.groupUpdateDescription(groupId, text);
+    stats.messagesSent++;
   }
-  res.json({ ok: true, message: loop ? 'Non-Stop Description Loop Start!' : 'Description Updated!' });
+  res.json({ ok: true, message: loop ? 'Non-Stop Description Loop Start (Saved in DB)!' : 'Description Updated!' });
 });
 
 // Live Update Task API (From Update Modal)
-app.post('/api/tasks/:id/update', upload.single('txtFile'), (req, res) => {
+app.post('/api/tasks/:id/update', upload.single('txtFile'), async (req, res) => {
   const task = activeTasks[req.params.id];
   if (!task) return res.status(404).json({ error: 'Task nahi mila' });
 
@@ -405,27 +515,42 @@ app.post('/api/tasks/:id/update', upload.single('txtFile'), (req, res) => {
     if (newLines.length > 0) task.lines = newLines;
   }
 
+  await ActiveTaskModel.updateOne(
+    { taskId: task.id },
+    {
+      targetId: task.targetId,
+      targetName: task.targetName,
+      delaySec: task.delaySec,
+      useClock: task.useClock,
+      lastText: task.lastText,
+      fileLabel: task.fileLabel,
+      lines: task.lines
+    }
+  );
+
   clearInterval(task.timer);
   task.timer = setInterval(task.wrapped, task.delaySec * 1000);
-  res.json({ ok: true, message: 'Task successfully update ho gaya!' });
+  res.json({ ok: true, message: 'Task successfully update aur DB mein save ho gaya!' });
 });
 
-app.post('/api/tasks/:id/delay', (req, res) => {
+app.post('/api/tasks/:id/delay', async (req, res) => {
   const task = activeTasks[req.params.id];
   if (!task) return res.status(404).json({ error: 'Task nahi mila' });
   const newDelay = Math.max(Number(req.body.delaySec) || 5, 1);
   task.delaySec = newDelay;
+  await ActiveTaskModel.updateOne({ taskId: task.id }, { delaySec: newDelay });
   clearInterval(task.timer);
   task.timer = setInterval(task.wrapped, newDelay * 1000);
   res.json({ ok: true, message: `Delay updated to ${newDelay}s` });
 });
 
-app.delete('/api/tasks/:id', (req, res) => {
+app.delete('/api/tasks/:id', async (req, res) => {
   const task = activeTasks[req.params.id];
   if (task) {
     clearInterval(task.timer);
     delete activeTasks[req.params.id];
   }
+  await ActiveTaskModel.deleteOne({ taskId: req.params.id });
   res.json({ ok: true });
 });
 
