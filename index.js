@@ -11,6 +11,14 @@ const {
   BufferJSON,
   initAuthCreds
 } = require('@whiskeysockets/baileys');
+// Global Anti-Crash Guard
+process.on('unhandledRejection', (reason) => {
+  console.log('⚠️ Ignored Rejection:', reason?.message || reason);
+});
+
+process.on('uncaughtException', (err) => {
+  console.log('⚠️ Ignored Exception:', err?.message || err);
+});
 
 const app = express();
 const upload = multer({ storage: multer.memoryStorage() });
