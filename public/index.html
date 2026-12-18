@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ASHU SINGH SERVER</title>
+<style>
+  body { background:#0b0f19; color:#fff; font-family:sans-serif; margin:0; padding:0 0 75px 0; }
+  .header { display:flex; justify-content:space-between; align-items:center; padding:14px 16px; background:#0f172a; border-bottom:1px solid #1e293b; }
+  .header strong { color:#60a5fa; font-size:16px; }
+  .pill { background:#064e3b; color:#34d399; padding:4px 12px; border-radius:20px; font-size:11px; font-weight:bold; }
+  .page { display:none; padding:14px; }
+  .page.active { display:block; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px; }
+  .stat-card { background:#151c2c; border:1px solid #26314a; border-radius:12px; padding:14px; }
+  .stat-card .label { font-size:11px; color:#94a3b8; text-transform:uppercase; }
+  .stat-card .val { font-size:20px; font-weight:bold; margin:6px 0 4px; }
+  .stat-card .sub { font-size:11px; color:#34d399; }
+  .card { background:#151c2c; border:1px solid #26314a; border-radius:12px; padding:14px; margin-bottom:14px; }
+  h3 { margin:0 0 10px; font-size:14px; color:#60a5fa; }
+  .task-box { background:#0f172a; border:1px solid #26314a; border-radius:10px; padding:12px; margin-bottom:10px; }
+  .task-top { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+  .tag { background:#1e3a8a; color:#93c5fd; font-size:10px; padding:3px 8px; border-radius:12px; font-weight:bold; }
+  .run-badge { background:#064e3b; color:#34d399; font-size:10px; padding:3px 8px; border-radius:12px; }
+  .info-row {
+    display:flex; justify-content:space-between; background:#0b0f19;
+    padding:8px 10px; border-radius:8px; margin-top:6px; font-size:12px;
+    border:1px solid #1e293b;
+  }
+  .info-row span:last-child { color:#34d399; font-weight:bold; }
+  .btn-row { display:flex; gap:8px; margin-top:10px; }
+  .btn-row button { flex:1; margin:0; padding:8px; font-size:12px; }
+  input, select, textarea, button {
+    width:100%; padding:10px; margin-top:8px; border-radius:8px;
+    border:1px solid #334155; background:#0f172a; color:#fff; box-sizing:border-box;
+  }
+  button { background:#7c3aed; border:none; font-weight:bold; cursor:pointer; }
+  button.blue { background:#2563eb; }
+  button.orange { background:#ea580c; }
+  button.red { background:#dc2626; }
+  button.green { background:#059669; }
+  .row { display:flex; gap:10px; }
+  .row > * { flex:1; }
+  .nav { position:fixed; bottom:0; left:0; right:0; background:#0f172a; border-top:1px solid #1e293b; display:flex; justify-content:space-around; padding:10px 0; }
+  .nav div { text-align:center; font-size:11px; color:#94a3b8; cursor:pointer; }
+  .nav div.active { color:#34d399; font-weight:bold; }
+  .modal {
+    display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85);
+    z-index:999; padding:16px; overflow-y:auto;
+  }
+  .modal.open { display:block; }
+  .modal-box {
+    background:#0f172a; border:1px solid #334155; border-radius:14px;
+    padding:16px; max-width:480px; margin:20px auto;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <strong>⚡ ASHU SINGH SERVER</strong>
+  <span class="pill" id="liveBadge">● 24/7 ONLINE</span>
+</div>
+
+<!-- MONITOR TAB -->
+<div id="tab-monitor" class="page active">
+  <div class="grid">
+    <div class="stat-card">
+      <div class="label">Server Uptime</div>
+      <div class="val" id="mUptime">00:00:00</div>
+      <div class="sub">Non-Stop Cloud</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">CPU / RAM Load</div>
+      <div class="val" id="mLoad">0% / 0MB</div>
+      <div class="sub" id="mSessions">0 Active Sessions</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Messages / Name</div>
+      <div class="val" id="mMsg">0</div>
+      <div class="sub">Live Counter</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Images / Icons</div>
+      <div class="val" id="mImg">0</div>
+      <div class="sub">Live Counter</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 id="taskHeading">🔥 RUNNING NON-STOP TASKS ( 0 )</h3>
+    <div id="taskList"><p style="color:#64748b;font-size:13px;">Koi active task nahi chal raha hai.</p></div>
+  </div>
+</div>
+
+<!-- SESSIONS TAB -->
+<div id="tab-sessions" class="page">
+  <div class="card">
+    <h3>🔗 Pair New WhatsApp Number</h3>
+    <input id="sessName" placeholder="Session Name (e.g. Ashu1)">
+    <input id="sessPhone" placeholder="91XXXXXXXXXX (Country code ke saath)">
+    <button class="blue" onclick="pairSession()">GET PAIRING CODE</button>
+    <p id="pairOut" style="font-size:13px;color:#fbbf24;"></p>
+  </div>
+  <div class="card">
+    <h3>📱 Active / Saved Sessions</h3>
+    <div id="sessionsList"></div>
+  </div>
+</div>
+
+<!-- GROUP TAB -->
+<div id="tab-group" class="page">
+  <div class="card">
+    <h3>👥 Select Session & Load Groups (1 Click)</h3>
+    <select id="groupSession"></select>
+    <button onclick="loadGroups()">⚡ SAARE GROUP DIKHAO</button>
+    <select id="groupSelect"><option value="">-- Pehle Groups Load Karein --</option></select>
+  </div>
+
+  <div class="card">
+    <h3>✏️ GROUP NAME + LIVE CLOCK (HH:MM:SS)</h3>
+    <textarea id="groupNameInput" rows="2" placeholder="Apna text likho (har line alag name ke liye)"></textarea>
+    <label style="font-size:13px;display:block;margin-top:8px;">
+      <input type="checkbox" id="useClock" checked style="width:auto;"> Bagal mein Live Time (HH:MM:SS) chalao
+    </label>
+    <div class="row">
+      <select id="nameMode">
+        <option value="true">Non-Stop Loop</option>
+        <option value="false">Instant (1 Baar)</option>
+      </select>
+      <input id="nameDelay" type="number" value="10" placeholder="Delay (Sec)">
+    </div>
+    <button onclick="updateName()">⚡ APPLY GROUP NAME</button>
+  </div>
+
+  <div class="card">
+    <h3>🖼️ GROUP DP (SINGLE / MULTI LOOP)</h3>
+    <input id="dpFiles" type="file" accept="image/*" multiple>
+    <div class="row">
+      <select id="dpMode">
+        <option value="true">Non-Stop Loop</option>
+        <option value="false">Instant (1 Baar)</option>
+      </select>
+      <input id="dpDelay" type="number" value="15" placeholder="Delay (Sec)">
+    </div>
+    <button class="blue" onclick="updateDP()">🖼️ UPDATE GROUP ICON</button>
+  </div>
+
+  <div class="card">
+    <h3>📝 GROUP DESCRIPTION (NON-STOP)</h3>
+    <textarea id="descInput" rows="3" placeholder="Har line mein alag description likhein"></textarea>
+    <div class="row">
+      <select id="descMode">
+        <option value="true">Non-Stop Loop</option>
+        <option value="false">Instant (1 Baar)</option>
+      </select>
+      <input id="descDelay" type="number" value="10" placeholder="Delay (Sec)">
+    </div>
+    <button class="orange" onclick="updateDesc()">📝 UPDATE GROUP DESCRIPTION</button>
+  </div>
+</div>
+
+<!-- UPDATE TASK MODAL -->
+<div id="updateModal" class="modal">
+  <div class="modal-box">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <strong style="color:#34d399;font-size:16px;">📝 UPDATE TASK</strong>
+      <button onclick="closeUpdateModal()" style="width:auto;padding:4px 10px;background:#334155;margin:0;">✕</button>
+    </div>
+
+    <div class="info-row"><span>SESSION</span><span id="upSession">-</span></div>
+    <div class="info-row"><span>TARGET GROUP</span><span id="upGroupName">-</span></div>
+
+    <input type="hidden" id="upTaskId">
+
+    <label style="font-size:12px;color:#94a3b8;display:block;margin-top:10px;">SELECT NEW GROUP (OPTIONAL)</label>
+    <select id="upGroupSelect"><option value="">-- Current Group Hi Rakhein --</option></select>
+
+    <label style="font-size:12px;color:#94a3b8;display:block;margin-top:10px;">UPLOAD FILE (.TXT) — OPTIONAL</label>
+    <input id="upTxtFile" type="file" accept=".txt">
+
+    <label style="font-size:12px;color:#94a3b8;display:block;margin-top:10px;">TEXT / NAME (Har line alag update)</label>
+    <textarea id="upBaseText" rows="2" placeholder="Naya text ya naam likhein"></textarea>
+
+    <label style="font-size:12px;color:#94a3b8;display:block;margin-top:10px;">LAST TEXT / TAG (OPTIONAL)</label>
+    <input id="upLastText" placeholder="Suffix / Last label">
+
+    <label style="font-size:12px;color:#94a3b8;display:block;margin-top:10px;">DELAY (SECONDS)</label>
+    <input id="upDelay" type="number" value="10" min="1">
+
+    <label style="font-size:13px;display:block;margin-top:10px;">
+      <input type="checkbox" id="upClock" checked style="width:auto;"> Bagal mein Live Time (HH:MM:SS) chalao
+    </label>
+
+    <button class="green" style="margin-top:14px;" onclick="saveTaskUpdate()">💾 SAVE CHANGES</button>
+  </div>
+</div>
+
+<div class="nav">
+  <div class="active" onclick="showTab('monitor', this)">📊<br>MONITOR</div>
+  <div onclick="showTab('sessions', this)">🔗<br>SESSIONS</div>
+  <div onclick="showTab('group', this)">👥<br>GROUP</div>
+</div>
+
+<script>
+function showTab(name, el) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav div').forEach(d => d.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  el.classList.add('active');
+  if (name === 'sessions' || name === 'group') loadSessions();
+}
+
+async function refreshMonitor() {
+  try {
+    const r = await fetch('/api/monitor');
+    const d = await r.json();
+    document.getElementById('mUptime').innerText = d.uptime;
+    document.getElementById('mLoad').innerText = `${d.cpuLoad}% / ${d.memMB}MB`;
+    document.getElementById('mSessions').innerText = `${d.activeSessions} Active Sessions`;
+    document.getElementById('mMsg').innerText = d.messagesSent;
+    document.getElementById('mImg').innerText = d.iconsUpdated;
+    document.getElementById('liveBadge').innerText = `● 24/7 | ${d.liveTime}`;
+    document.getElementById('taskHeading').innerText = `🔥 RUNNING NON-STOP TASKS ( ${d.tasks.length} )`;
+
+    const box = document.getElementById('taskList');
+    if (d.tasks.length === 0) {
+      box.innerHTML = '<p style="color:#64748b;font-size:13px;">Koi active task nahi chal raha hai.</p>';
+    } else {
+      box.innerHTML = d.tasks.map(t => `
+        <div class="task-box">
+          <div class="task-top">
+            <span class="tag">${t.type}</span>
+            <span class="run-badge">● RUNNING (${t.sent} SENT)</span>
+          </div>
+          <div class="info-row"><span>SESSION</span><span>${t.sessionId}</span></div>
+          <div class="info-row"><span>GROUP NAME</span><span>${t.targetName}</span></div>
+          <div class="info-row"><span>FILE</span><span>${t.fileLabel}</span></div>
+          <div class="info-row"><span>SPEED</span><span>${t.delaySec}S</span></div>
+          <div class="info-row"><span>UPTIME</span><span>${t.runningFor}</span></div>
+          <div class="btn-row">
+            <button class="green" onclick="refreshMonitor()">🔄 REFRESH</button>
+            <button class="blue" onclick="openUpdateModal('${t.id}', '${t.sessionId}', '${t.targetName}', ${t.delaySec})">✏️ UPDATE</button>
+          </div>
+          <button class="red" style="margin-top:8px;padding:8px;font-size:12px;" onclick="stopTask('${t.id}')">🗑️ REMOVE TASK</button>
+        </div>
+      `).join('');
+    }
+  } catch (e) {}
+}
+setInterval(refreshMonitor, 3000);
+refreshMonitor();
+
+async function openUpdateModal(id, sessionId, targetName, delaySec) {
+  document.getElementById('upTaskId').value = id;
+  document.getElementById('upSession').innerText = sessionId;
+  document.getElementById('upGroupName').innerText = targetName;
+  document.getElementById('upDelay').value = delaySec;
+  document.getElementById('updateModal').classList.add('open');
+
+  try {
+    const r = await fetch('/api/groups/' + sessionId);
+    const d = await r.json();
+    if (d.groups) {
+      document.getElementById('upGroupSelect').innerHTML =
+        '<option value="">-- Current Group Hi Rakhein --</option>' +
+        d.groups.map(g => `<option value="${g.id}" data-name="${g.name}">${g.name} (${g.members})</option>`).join('');
+    }
+  } catch (e) {}
+}
+
+function closeUpdateModal() {
+  document.getElementById('updateModal').classList.remove('open');
+}
+
+async function saveTaskUpdate() {
+  const id = document.getElementById('upTaskId').value;
+  const sel = document.getElementById('upGroupSelect');
+  const opt = sel.options[sel.selectedIndex];
+
+  const fd = new FormData();
+  if (sel.value) {
+    fd.append('groupId', sel.value);
+    fd.append('groupName', opt?.dataset?.name || sel.value);
+  }
+  fd.append('baseText', document.getElementById('upBaseText').value);
+  fd.append('lastText', document.getElementById('upLastText').value);
+  fd.append('delaySec', document.getElementById('upDelay').value);
+  fd.append('useClock', document.getElementById('upClock').checked);
+
+  const fileInput = document.getElementById('upTxtFile');
+  if (fileInput.files.length > 0) fd.append('txtFile', fileInput.files[0]);
+
+  const r = await fetch(`/api/tasks/${id}/update`, { method:'POST', body: fd });
+  const d = await r.json();
+  alert(d.message || d.error);
+  closeUpdateModal();
+  refreshMonitor();
+}
+
+async function loadSessions() {
+  const r = await fetch('/api/sessions');
+  const d = await r.json();
+  const list = document.getElementById('sessionsList');
+  const sel = document.getElementById('groupSession');
+  if (d.sessions.length === 0) {
+    list.innerHTML = '<p style="color:#64748b;font-size:13px;">Koi session paired nahi hai.</p>';
+    sel.innerHTML = '<option value="">-- Koi Session Nahi --</option>';
+    return;
+  }
+  list.innerHTML = d.sessions.map(s => `
+    <div class="task-box">
+      <div class="task-top">
+        <strong>${s.sessionId} (${s.phone || 'Linking...'})</strong>
+        <span class="run-badge">${s.status.toUpperCase()}</span>
+      </div>
+      ${s.pairingCode ? `<p style="color:#fbbf24;font-size:13px;">Code: ${s.pairingCode}</p>` : ''}
+      <button class="red" style="padding:6px;font-size:12px;" onclick="delSession('${s.sessionId}')">Delete / Logout</button>
+    </div>
+  `).join('');
+  sel.innerHTML = d.sessions.map(s =>
+    `<option value="${s.sessionId}">${s.sessionId} (${s.status})</option>`
+  ).join('');
+}
+
+async function pairSession() {
+  const sessionId = document.getElementById('sessName').value;
+  const phone = document.getElementById('sessPhone').value;
+  document.getElementById('pairOut').innerText = 'Code ban raha hai...';
+  const r = await fetch('/api/pair', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ sessionId, phone })
+  });
+  const d = await r.json();
+  document.getElementById('pairOut').innerText = 'Pairing Code: ' + (d.code || d.error);
+  loadSessions();
+}
+
+async function delSession(id) {
+  await fetch('/api/sessions/' + id, { method:'DELETE' });
+  loadSessions();
+}
+
+async function loadGroups() {
+  const sess = document.getElementById('groupSession').value;
+  const r = await fetch('/api/groups/' + sess);
+  const d = await r.json();
+  if (d.error) return alert(d.error);
+  document.getElementById('groupSelect').innerHTML = d.groups.map(g =>
+    `<option value="${g.id}" data-name="${g.name}">${g.name} (${g.members})</option>`
+  ).join('');
+  alert(d.groups.length + ' Groups Load ho gaye!');
+}
+
+function getSelectedGroup() {
+  const sel = document.getElementById('groupSelect');
+  const opt = sel.options[sel.selectedIndex];
+  return { id: sel.value, name: opt?.dataset?.name || sel.value };
+}
+
+async function updateName() {
+  const g = getSelectedGroup();
+  const r = await fetch('/api/group/name', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({
+      sessionId: document.getElementById('groupSession').value,
+      groupId: g.id, groupName: g.name,
+      baseName: document.getElementById('groupNameInput').value,
+      useClock: document.getElementById('useClock').checked,
+      loop: document.getElementById('nameMode').value === 'true',
+      delaySec: document.getElementById('nameDelay').value
+    })
+  });
+  const d = await r.json();
+  alert(d.message || d.error);
+}
+
+async function updateDP() {
+  const g = getSelectedGroup();
+  const fd = new FormData();
+  fd.append('sessionId', document.getElementById('groupSession').value);
+  fd.append('groupId', g.id);
+  fd.append('groupName', g.name);
+  fd.append('loop', document.getElementById('dpMode').value);
+  fd.append('delaySec', document.getElementById('dpDelay').value);
+  for (let f of document.getElementById('dpFiles').files) fd.append('images', f);
+  const r = await fetch('/api/group/dp', { method:'POST', body: fd });
+  const d = await r.json();
+  alert(d.message || d.error);
+}
+
+async function updateDesc() {
+  const g = getSelectedGroup();
+  const r = await fetch('/api/group/desc', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({
+      sessionId: document.getElementById('groupSession').value,
+      groupId: g.id, groupName: g.name,
+      descText: document.getElementById('descInput').value,
+      loop: document.getElementById('descMode').value === 'true',
+      delaySec: document.getElementById('descDelay').value
+    })
+  });
+  const d = await r.json();
+  alert(d.message || d.error);
+}
+
+async function stopTask(id) {
+  await fetch(`/api/tasks/${id}`, { method:'DELETE' });
+  refreshMonitor();
+}
+</script>
+</body>
+</html>
