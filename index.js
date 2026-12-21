@@ -572,22 +572,79 @@ mongoose.connect(MONGO_URI)
       await startSession(s.sessionId, s.phone);
     }
 
-    // 2. 10 second ruk kar saare saved running tasks (Group Name / DP / Desc) wapas shuru karein
+        // 2. 10 second ruk kar saare saved running tasks wapas chalu karein
     setTimeout(async () => {
       try {
         const savedTasks = await ActiveTaskModel.find({});
         console.log(`[RESTORE] ${savedTasks.length} saved task(s) mil rahe hain...`);
+
         for (const t of savedTasks) {
-          if (typeof startTaskLoop === 'function') {
-            startTaskLoop(t);
-          } else if (typeof resumeTask === 'function') {
-            resumeTask(t);
-          }
+          if (activeTasks[t.taskId]) continue;
+
+          let idx = 0;
+          const delaySec = Math.max(Number(t.delaySec) || 10, 5);
+          const task = {
+            id: t.taskId,
+            type: t.type,
+            sessionId: t.sessionId,
+            targetId: t.targetId,
+            targetName: t.targetName,
+            fileLabel: t.fileLabel,
+            lines: t.lines || [],
+            lastText: t.lastText || '',
+            useClock: Boolean(t.useClock),
+            imagesBase64: t.imagesBase64 || [],
+            delaySec,
+            sent: t.sent || 0,
+            startedAt: t.startedAt || Date.now(),
+          };
+
+          task.wrapped = async () => {
+            try {
+              const s = sessions[task.sessionId];
+              if (!s || !s.sock) return;
+
+              const { time, date } = getLiveClock();
+
+              if (task.type === 'GROUP NAME' && task.lines.length > 0) {
+                const raw = task.lines[idx % task.lines.length];
+                idx++;
+                let text = raw.replace(/\{time\}/gi, time).replace(/\{date\}/gi, date);
+                if (task.useClock && !/\{time\}/i.test(raw)) text = `${text} | ${time}`;
+                if (task.lastText) text = `${text} ${task.lastText}`;
+                await s.sock.groupUpdateSubject(task.targetId, text);
+                task.sent++;
+                stats.messagesSent++;
+              } else if (task.type === 'GROUP DESC' && task.lines.length > 0) {
+                const raw = task.lines[idx % task.lines.length];
+                idx++;
+                const text = raw.replace(/\{time\}/gi, time).replace(/\{date\}/gi, date);
+                await s.sock.groupUpdateDescription(task.targetId, text);
+                task.sent++;
+                stats.messagesSent++;
+              } else if (task.type === 'GROUP ICON' && task.imagesBase64.length > 0) {
+                const b64 = task.imagesBase64[idx % task.imagesBase64.length];
+                idx++;
+                await s.sock.updateProfilePicture(task.targetId, Buffer.from(b64, 'base64'));
+                task.sent++;
+                stats.iconsUpdated++;
+              }
+
+              await ActiveTaskModel.updateOne({ taskId: task.id }, { sent: task.sent });
+            } catch (err) {
+              console.log(`[RESTORE-LOOP] ${task.type} error:`, err?.message || err);
+            }
+          };
+
+          task.timer = setInterval(task.wrapped, task.delaySec * 1000);
+          activeTasks[task.id] = task;
+          console.log(`[RESTORE] Restarted ${task.type} (${task.id}) every ${task.delaySec}s`);
         }
       } catch (err) {
         console.log('[RESTORE] Task restore error:', err.message);
       }
     }, 10000);
+
 
     app.listen(PORT, () => console.log(`ASHU SERVER running on ${PORT}`));
   })
