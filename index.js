@@ -160,6 +160,8 @@ function launchTaskLoop(taskDoc) {
   if (activeTasks[id]?.timer) clearInterval(activeTasks[id].timer);
 
   let idx = 0;
+  let isBusy = false; // Overlap rokne ke liye flag
+
   const task = {
     id,
     type: taskDoc.type,
@@ -178,9 +180,12 @@ function launchTaskLoop(taskDoc) {
   };
 
   task.wrapped = async () => {
+    // Agar pichli request chal rahi ho to skip karein (RAM & crash se bachav)
+    if (isBusy) return;
     const s = sessions[task.sessionId];
-    if (!s || s.status !== 'connected') return;
+    if (!s || s.status !== 'connected' || !s.sock) return;
 
+    isBusy = true;
     try {
       if (task.type === 'GROUP NAME') {
         if (!task.lines.length) return;
@@ -218,7 +223,14 @@ function launchTaskLoop(taskDoc) {
         await ActiveTaskModel.updateOne({ taskId: id }, { sent: task.sent });
       }
     } catch (e) {
-      console.log(`Task ${id} error:`, e.message);
+      const msg = e?.message || String(e);
+      console.log(`Task ${id} error (ignored):`, msg);
+      // 500 error ya rate-limit aane par 2 sec ka chhota pause taaki loop band na ho
+      if (msg.includes('500') || msg.includes('rate-overlimit') || msg.includes('Internal Server Error')) {
+        await new Promise(r => setTimeout(r, 2000));
+      }
+    } finally {
+      isBusy = false;
     }
   };
 
@@ -226,6 +238,7 @@ function launchTaskLoop(taskDoc) {
   task.timer = setInterval(task.wrapped, task.delaySec * 1000);
   activeTasks[id] = task;
 }
+
 
 // Server restart hone par saare saved tasks auto-resume karein
 async function resumeTasksForSession(sessionId) {
