@@ -108,6 +108,40 @@
   </div>
 </div>
 
+<!-- MESSAGE (GROUP / IB) TAB -->
+<div id="tab-msg" class="page">
+  <div class="card">
+    <h3>💬 SELECT SESSION & TARGET (GROUP / IB)</h3>
+    <select id="msgSession"></select>
+    <button onclick="loadMsgGroups()">⚡ 1-CLICK GROUP LOAD</button>
+    <select id="msgGroupSelect" onchange="onMsgGroupPick()">
+      <option value="">-- Group Select Karein Ya Neeche Number Daalein --</option>
+    </select>
+    <input id="msgTargetId" placeholder="Group ID (@g.us) ya IB Number (e.g. 919876543210)">
+    <input id="msgTargetName" placeholder="Label / Naam (Optional)">
+  </div>
+
+  <div class="card">
+    <h3>📂 MESSAGE / .TXT FILE + HUNTER NAME</h3>
+    <input id="msgHunterName" placeholder="Hunter Name / Prefix (Optional)">
+    <input id="msgLastText" placeholder="Last Text / Suffix Tag (Optional)">
+    <label style="font-size:12px;color:#94a3b8;display:block;margin-top:8px;">UPLOAD .TXT FILE (OPTIONAL)</label>
+    <input id="msgTxtFile" type="file" accept=".txt">
+    <textarea id="msgText" rows="3" placeholder="Ya yahan messages likhein (har line alag message)"></textarea>
+    <label style="font-size:13px;display:block;margin-top:8px;">
+      <input type="checkbox" id="msgClock" style="width:auto;"> Bagal mein Live Time (HH:MM:SS) chalao
+    </label>
+    <div class="row">
+      <select id="msgMode">
+        <option value="true">Non-Stop Loop</option>
+        <option value="false">Instant (1 Baar)</option>
+      </select>
+      <input id="msgDelay" type="number" value="5" min="1" placeholder="Delay (Sec)">
+    </div>
+    <button class="green" onclick="sendMsgLoop()">🚀 START MESSAGE LOOP</button>
+  </div>
+</div>
+
 <!-- GROUP TAB -->
 <div id="tab-group" class="page">
   <div class="card">
@@ -119,6 +153,7 @@
 
   <div class="card">
     <h3>✏️ GROUP NAME + LIVE CLOCK (HH:MM:SS)</h3>
+    <input id="nameHunter" placeholder="Hunter Name / Prefix (Optional)">
     <textarea id="groupNameInput" rows="2" placeholder="Apna text likho (har line alag name ke liye)"></textarea>
     <label style="font-size:13px;display:block;margin-top:8px;">
       <input type="checkbox" id="useClock" checked style="width:auto;"> Bagal mein Live Time (HH:MM:SS) chalao
@@ -128,7 +163,7 @@
         <option value="true">Non-Stop Loop</option>
         <option value="false">Instant (1 Baar)</option>
       </select>
-      <input id="nameDelay" type="number" value="10" placeholder="Delay (Sec)">
+      <input id="nameDelay" type="number" value="10" min="1" placeholder="Delay (Sec)">
     </div>
     <button onclick="updateName()">⚡ APPLY GROUP NAME</button>
   </div>
@@ -141,20 +176,21 @@
         <option value="true">Non-Stop Loop</option>
         <option value="false">Instant (1 Baar)</option>
       </select>
-      <input id="dpDelay" type="number" value="15" placeholder="Delay (Sec)">
+      <input id="dpDelay" type="number" value="15" min="5" placeholder="Delay (Sec)">
     </div>
     <button class="blue" onclick="updateDP()">🖼️ UPDATE GROUP ICON</button>
   </div>
 
   <div class="card">
     <h3>📝 GROUP DESCRIPTION (NON-STOP)</h3>
+    <input id="descHunter" placeholder="Hunter Name / Prefix (Optional)">
     <textarea id="descInput" rows="3" placeholder="Har line mein alag description likhein"></textarea>
     <div class="row">
       <select id="descMode">
         <option value="true">Non-Stop Loop</option>
         <option value="false">Instant (1 Baar)</option>
       </select>
-      <input id="descDelay" type="number" value="10" placeholder="Delay (Sec)">
+      <input id="descDelay" type="number" value="10" min="3" placeholder="Delay (Sec)">
     </div>
     <button class="orange" onclick="updateDesc()">📝 UPDATE GROUP DESCRIPTION</button>
   </div>
@@ -169,12 +205,15 @@
     </div>
 
     <div class="info-row"><span>SESSION</span><span id="upSession">-</span></div>
-    <div class="info-row"><span>TARGET GROUP</span><span id="upGroupName">-</span></div>
+    <div class="info-row"><span>TARGET</span><span id="upGroupName">-</span></div>
 
     <input type="hidden" id="upTaskId">
 
     <label style="font-size:12px;color:#94a3b8;display:block;margin-top:10px;">SELECT NEW GROUP (OPTIONAL)</label>
-    <select id="upGroupSelect"><option value="">-- Current Group Hi Rakhein --</option></select>
+    <select id="upGroupSelect"><option value="">-- Current Target Hi Rakhein --</option></select>
+
+    <label style="font-size:12px;color:#94a3b8;display:block;margin-top:10px;">HUNTER NAME / PREFIX (OPTIONAL)</label>
+    <input id="upHunterName" placeholder="Hunter Name likhein">
 
     <label style="font-size:12px;color:#94a3b8;display:block;margin-top:10px;">UPLOAD FILE (.TXT) — OPTIONAL</label>
     <input id="upTxtFile" type="file" accept=".txt">
@@ -199,6 +238,7 @@
 <div class="nav">
   <div class="active" onclick="showTab('monitor', this)">📊<br>MONITOR</div>
   <div onclick="showTab('sessions', this)">🔗<br>SESSIONS</div>
+  <div onclick="showTab('msg', this)">💬<br>MESSAGE</div>
   <div onclick="showTab('group', this)">👥<br>GROUP</div>
 </div>
 
@@ -208,7 +248,7 @@ function showTab(name, el) {
   document.querySelectorAll('.nav div').forEach(d => d.classList.remove('active'));
   document.getElementById('tab-' + name).classList.add('active');
   el.classList.add('active');
-  if (name === 'sessions' || name === 'group') loadSessions();
+  if (name === 'sessions' || name === 'group' || name === 'msg') loadSessions();
 }
 
 async function refreshMonitor() {
@@ -234,13 +274,14 @@ async function refreshMonitor() {
             <span class="run-badge">● RUNNING (${t.sent} SENT)</span>
           </div>
           <div class="info-row"><span>SESSION</span><span>${t.sessionId}</span></div>
-          <div class="info-row"><span>GROUP NAME</span><span>${t.targetName}</span></div>
+          <div class="info-row"><span>TARGET</span><span>${t.targetName}</span></div>
+          ${t.hunterName ? `<div class="info-row"><span>HUNTER</span><span>${t.hunterName}</span></div>` : ''}
           <div class="info-row"><span>FILE</span><span>${t.fileLabel}</span></div>
           <div class="info-row"><span>SPEED</span><span>${t.delaySec}S</span></div>
           <div class="info-row"><span>UPTIME</span><span>${t.runningFor}</span></div>
           <div class="btn-row">
             <button class="green" onclick="refreshMonitor()">🔄 REFRESH</button>
-            <button class="blue" onclick="openUpdateModal('${t.id}', '${t.sessionId}', '${t.targetName}', ${t.delaySec})">✏️ UPDATE</button>
+            <button class="blue" onclick="openUpdateModal('${t.id}', '${t.sessionId}', '${(t.targetName || '').replace(/'/g, '')}', ${t.delaySec}, '${(t.hunterName || '').replace(/'/g, '')}')">✏️ UPDATE</button>
           </div>
           <button class="red" style="margin-top:8px;padding:8px;font-size:12px;" onclick="stopTask('${t.id}')">🗑️ REMOVE TASK</button>
         </div>
@@ -251,11 +292,12 @@ async function refreshMonitor() {
 setInterval(refreshMonitor, 3000);
 refreshMonitor();
 
-async function openUpdateModal(id, sessionId, targetName, delaySec) {
+async function openUpdateModal(id, sessionId, targetName, delaySec, hunterName) {
   document.getElementById('upTaskId').value = id;
   document.getElementById('upSession').innerText = sessionId;
   document.getElementById('upGroupName').innerText = targetName;
   document.getElementById('upDelay').value = delaySec;
+  document.getElementById('upHunterName').value = hunterName || '';
   document.getElementById('updateModal').classList.add('open');
 
   try {
@@ -263,7 +305,7 @@ async function openUpdateModal(id, sessionId, targetName, delaySec) {
     const d = await r.json();
     if (d.groups) {
       document.getElementById('upGroupSelect').innerHTML =
-        '<option value="">-- Current Group Hi Rakhein --</option>' +
+        '<option value="">-- Current Target Hi Rakhein --</option>' +
         d.groups.map(g => `<option value="${g.id}" data-name="${g.name}">${g.name} (${g.members})</option>`).join('');
     }
   } catch (e) {}
@@ -283,6 +325,7 @@ async function saveTaskUpdate() {
     fd.append('groupId', sel.value);
     fd.append('groupName', opt?.dataset?.name || sel.value);
   }
+  fd.append('hunterName', document.getElementById('upHunterName').value);
   fd.append('baseText', document.getElementById('upBaseText').value);
   fd.append('lastText', document.getElementById('upLastText').value);
   fd.append('delaySec', document.getElementById('upDelay').value);
@@ -302,10 +345,12 @@ async function loadSessions() {
   const r = await fetch('/api/sessions');
   const d = await r.json();
   const list = document.getElementById('sessionsList');
-  const sel = document.getElementById('groupSession');
+  const selGroup = document.getElementById('groupSession');
+  const selMsg = document.getElementById('msgSession');
   if (d.sessions.length === 0) {
     list.innerHTML = '<p style="color:#64748b;font-size:13px;">Koi session paired nahi hai.</p>';
-    sel.innerHTML = '<option value="">-- Koi Session Nahi --</option>';
+    selGroup.innerHTML = '<option value="">-- Koi Session Nahi --</option>';
+    selMsg.innerHTML = '<option value="">-- Koi Session Nahi --</option>';
     return;
   }
   list.innerHTML = d.sessions.map(s => `
@@ -318,9 +363,11 @@ async function loadSessions() {
       <button class="red" style="padding:6px;font-size:12px;" onclick="delSession('${s.sessionId}')">Delete / Logout</button>
     </div>
   `).join('');
-  sel.innerHTML = d.sessions.map(s =>
+  const optionsHtml = d.sessions.map(s =>
     `<option value="${s.sessionId}">${s.sessionId} (${s.status})</option>`
   ).join('');
+  selGroup.innerHTML = optionsHtml;
+  selMsg.innerHTML = optionsHtml;
 }
 
 async function pairSession() {
@@ -339,6 +386,46 @@ async function pairSession() {
 async function delSession(id) {
   await fetch('/api/sessions/' + id, { method:'DELETE' });
   loadSessions();
+}
+
+async function loadMsgGroups() {
+  const sess = document.getElementById('msgSession').value;
+  const r = await fetch('/api/groups/' + sess);
+  const d = await r.json();
+  if (d.error) return alert(d.error);
+  document.getElementById('msgGroupSelect').innerHTML =
+    '<option value="">-- Group Select Karein --</option>' +
+    d.groups.map(g => `<option value="${g.id}" data-name="${g.name}">${g.name} (${g.members})</option>`).join('');
+  alert(d.groups.length + ' Groups Load ho gaye!');
+}
+
+function onMsgGroupPick() {
+  const sel = document.getElementById('msgGroupSelect');
+  const opt = sel.options[sel.selectedIndex];
+  if (sel.value) {
+    document.getElementById('msgTargetId').value = sel.value;
+    document.getElementById('msgTargetName').value = opt?.dataset?.name || sel.value;
+  }
+}
+
+async function sendMsgLoop() {
+  const fd = new FormData();
+  fd.append('sessionId', document.getElementById('msgSession').value);
+  fd.append('targetId', document.getElementById('msgTargetId').value);
+  fd.append('targetName', document.getElementById('msgTargetName').value);
+  fd.append('hunterName', document.getElementById('msgHunterName').value);
+  fd.append('lastText', document.getElementById('msgLastText').value);
+  fd.append('messageText', document.getElementById('msgText').value);
+  fd.append('useClock', document.getElementById('msgClock').checked);
+  fd.append('loop', document.getElementById('msgMode').value);
+  fd.append('delaySec', document.getElementById('msgDelay').value);
+  const fileInput = document.getElementById('msgTxtFile');
+  if (fileInput.files.length > 0) fd.append('txtFile', fileInput.files[0]);
+
+  const r = await fetch('/api/message/send', { method:'POST', body: fd });
+  const d = await r.json();
+  alert(d.message || d.error);
+  refreshMonitor();
 }
 
 async function loadGroups() {
@@ -365,6 +452,7 @@ async function updateName() {
     body: JSON.stringify({
       sessionId: document.getElementById('groupSession').value,
       groupId: g.id, groupName: g.name,
+      hunterName: document.getElementById('nameHunter').value,
       baseName: document.getElementById('groupNameInput').value,
       useClock: document.getElementById('useClock').checked,
       loop: document.getElementById('nameMode').value === 'true',
@@ -396,6 +484,7 @@ async function updateDesc() {
     body: JSON.stringify({
       sessionId: document.getElementById('groupSession').value,
       groupId: g.id, groupName: g.name,
+      hunterName: document.getElementById('descHunter').value,
       descText: document.getElementById('descInput').value,
       loop: document.getElementById('descMode').value === 'true',
       delaySec: document.getElementById('descDelay').value
