@@ -565,13 +565,34 @@ app.delete('/api/tasks/:id', async (req, res) => {
 mongoose.connect(MONGO_URI)
   .then(async () => {
     console.log('MongoDB Connected!');
+
+    // 1. Saare saved sessions (pairing) ko wapas connect karein
     const saved = await SessionMeta.find({});
     for (const s of saved) {
-      startSession(s.sessionId, s.phone);
+      await startSession(s.sessionId, s.phone);
     }
+
+    // 2. 10 second ruk kar saare saved running tasks (Group Name / DP / Desc) wapas shuru karein
+    setTimeout(async () => {
+      try {
+        const savedTasks = await ActiveTaskModel.find({});
+        console.log(`[RESTORE] ${savedTasks.length} saved task(s) mil rahe hain...`);
+        for (const t of savedTasks) {
+          if (typeof startTaskLoop === 'function') {
+            startTaskLoop(t);
+          } else if (typeof resumeTask === 'function') {
+            resumeTask(t);
+          }
+        }
+      } catch (err) {
+        console.log('[RESTORE] Task restore error:', err.message);
+      }
+    }, 10000);
+
     app.listen(PORT, () => console.log(`ASHU SERVER running on ${PORT}`));
   })
   .catch(err => console.log('MongoDB Error:', err.message));
+
 // --- KEEP-ALIVE & AUTO RAM CLEANER ---
 const https = require('https');
 
