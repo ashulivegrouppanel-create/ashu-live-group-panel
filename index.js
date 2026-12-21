@@ -588,7 +588,9 @@ setInterval(() => {
   }).on('error', (err) => {
     console.log('[KEEP-ALIVE] Error:', err.message);
   });
-}, 10 * 60 * 1000);
+  }, 5 * 60 * 1000);
+
+
 
 // 3. Auto RAM Cleaner (har 2 minute mein faltu memory clear)
 setInterval(() => {
